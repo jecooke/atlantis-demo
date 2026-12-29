@@ -4,6 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"/>
     <title>Atlantis</title>
+    <script>
+        // Run before the stylesheet below paints anything: a touch-capable
+        // device gets `touch-device` on <html>, which is all the CSS
+        // further down needs to reveal the joystick and buttons — a mouse
+        // and keyboard never see them. `ontouchstart` alone misses a
+        // touchscreen Windows laptop with a mouse also plugged in;
+        // `maxTouchPoints` catches that, so either is enough.
+        if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
+            document.documentElement.classList.add('touch-device');
+        }
+    </script>
     <style>
         html, body {
             margin: 0;
@@ -62,6 +73,89 @@
             text-align: center;
             z-index: 100;
         }
+
+        /* Touch overlay: real DOM controls, not drawn by the game, so they
+           stay a fixed size regardless of how much fitCanvas() above scales
+           the canvas down for a small screen. Hidden until the page-load
+           script below finds a touch-capable device and adds
+           `touch-device` to <body> — a mouse-and-keyboard visitor never
+           sees them. Each control calls the same `wasm_exports.touch()`
+           entry point a real on-canvas touch does, at a fixed design-space
+           point mirrored in src/game/input.rs's `geom` module — keep the
+           two in step if either side's layout changes. */
+        .touch-btn, .joystick { display: none; }
+        html.touch-device .touch-btn { display: flex; }
+        html.touch-device .joystick { display: block; }
+
+        .touch-btn {
+            position: fixed;
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(4, 8, 13, 0.4);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+            color: #bfe9f0;
+            font-family: 'Courier New', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            align-items: center;
+            justify-content: center;
+            z-index: 110;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            padding: 0;
+        }
+        .touch-btn.held {
+            background: rgba(111, 216, 232, 0.28);
+            box-shadow: 0 0 0 2px rgba(111, 216, 232, 0.85);
+        }
+        #btn-boost   { left: 184px; bottom: 64px;  color: #ffe08a; font-size: 9px; }
+        #btn-release { right: 104px; bottom: 24px; font-size: 9px; }
+        #btn-grab    { right: 24px;  bottom: 24px; }
+        #btn-eject   { right: 104px; bottom: 104px; }
+        #btn-stow    { right: 24px;  bottom: 104px; }
+        #btn-lamp    { right: 104px; bottom: 184px; }
+        #btn-ping    { right: 24px;  bottom: 184px; }
+        #btn-cycle   { right: 64px;  bottom: 264px; font-size: 9px; }
+
+        /* The jet joystick: drag anywhere inside for a proportional jet
+           vector, dead centre neutral, the ring's own edge full speed that
+           way. */
+        .joystick {
+            position: fixed;
+            left: 24px;
+            bottom: 24px;
+            width: 144px;
+            height: 144px;
+            border-radius: 50%;
+            background: rgba(4, 8, 13, 0.46);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 0 16px rgba(0, 0, 0, 0.5);
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            z-index: 105;
+        }
+        .joystick-thumb {
+            position: absolute;
+            left: 44px;
+            top: 44px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.14);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+            pointer-events: none;
+            transition: background 0.08s, box-shadow 0.08s;
+        }
+        .joystick-thumb.held {
+            background: rgba(111, 216, 232, 0.3);
+            box-shadow: 0 0 0 2px rgba(111, 216, 232, 0.9);
+        }
     </style>
 </head>
 <body>
@@ -70,9 +164,22 @@
         W A S D jets &nbsp;|&nbsp; SHIFT full ahead &nbsp;|&nbsp; SPACE sonar &nbsp;|&nbsp; L lamp
         &nbsp;|&nbsp; E grab &nbsp;|&nbsp; Q release &nbsp;|&nbsp; F eject &nbsp;|&nbsp; R stow
         &nbsp;|&nbsp; 1-4 / TAB bays &nbsp;|&nbsp; ENTER confirm
+        &nbsp;|&nbsp; touch controls on a touchscreen
     </div>
 
     <canvas id="glcanvas" tabindex='1'></canvas>
+
+    <div class="joystick" id="joystick">
+        <div class="joystick-thumb" id="joystick-thumb"></div>
+    </div>
+    <button type="button" class="touch-btn" id="btn-boost" aria-label="Full ahead">FULL<br>AHEAD</button>
+    <button type="button" class="touch-btn" id="btn-grab" aria-label="Grab">GRAB</button>
+    <button type="button" class="touch-btn" id="btn-release" aria-label="Release">RELEASE</button>
+    <button type="button" class="touch-btn" id="btn-eject" aria-label="Eject">EJECT</button>
+    <button type="button" class="touch-btn" id="btn-stow" aria-label="Stow in bay">STOW</button>
+    <button type="button" class="touch-btn" id="btn-lamp" aria-label="Searchlight">LAMP</button>
+    <button type="button" class="touch-btn" id="btn-ping" aria-label="Sonar ping">PING</button>
+    <button type="button" class="touch-btn" id="btn-cycle" aria-label="Cycle cargo bays">CYCLE</button>
 
     <!--
       Vendored from miniquad 0.3.16 (js/gl.js in the crate source) rather than
@@ -129,6 +236,187 @@
             });
 
             load("leagues.wasm");
+        })();
+    </script>
+
+    <script>
+        // The DOM touch overlay. Each control calls the same
+        // `wasm_exports.touch(phase, id, x, y)` entry point gl.js's own
+        // canvas touchstart/touchend listeners call (see js/gl.js) - so from
+        // Rust's side (macroquad's `touches()`) a press here is
+        // indistinguishable from a real finger on the canvas at that point.
+        // x/y are fixed design-space coordinates (the canvas's own, always
+        // 1280x720 regardless of CSS scale - see the canvas style comment
+        // above), not this control's CSS position, which is sized and
+        // placed in real screen pixels instead and can land anywhere
+        // relative to the scaled-down canvas; only the points below have to
+        // agree with `src/game/input.rs`'s `geom` module - this only
+        // changes how a press is DETECTED on this side, never what it sends.
+        //
+        // Hit-testing is done by hand rather than via setPointerCapture -
+        // capture would lock every subsequent event for that finger to
+        // whichever control it went down on, so a thumb sliding off a
+        // button onto the joystick (or back) could never cross over, only
+        // release the first. Tracking each pointer's state by hand lets it
+        // cross from one control to another - or to empty space and back -
+        // without lifting.
+        (function () {
+            const SAPP_EVENTTYPE_TOUCHES_BEGAN = 10;
+            const SAPP_EVENTTYPE_TOUCHES_MOVED = 11;
+            const SAPP_EVENTTYPE_TOUCHES_ENDED = 12;
+            const SAPP_EVENTTYPE_TOUCHES_CANCELLED = 13;
+
+            const RECT_BUTTONS = [
+                { dom: 'btn-boost', id: 9001, x: 216, y: 624 },
+                { dom: 'btn-release', id: 9002, x: 1144, y: 664 },
+                { dom: 'btn-grab', id: 9003, x: 1224, y: 664 },
+                { dom: 'btn-eject', id: 9004, x: 1144, y: 584 },
+                { dom: 'btn-stow', id: 9005, x: 1224, y: 584 },
+                { dom: 'btn-lamp', id: 9006, x: 1144, y: 504 },
+                { dom: 'btn-ping', id: 9007, x: 1224, y: 504 },
+                { dom: 'btn-cycle', id: 9008, x: 1184, y: 424 },
+            ].map(function (b) {
+                return Object.assign(b, { el: document.getElementById(b.dom) });
+            }).filter(function (b) { return b.el; });
+
+            function sendTouch(phase, id, x, y) {
+                if (window.wasm_exports && window.wasm_exports.touch) {
+                    window.wasm_exports.touch(phase, id, x, y);
+                }
+            }
+
+            function rectHit(el, clientX, clientY) {
+                const r = el.getBoundingClientRect();
+                return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+            }
+
+            function rectAt(clientX, clientY) {
+                for (const b of RECT_BUTTONS) {
+                    if (rectHit(b.el, clientX, clientY)) return b;
+                }
+                return null;
+            }
+
+            function press(b) {
+                if (b.el) b.el.classList.add('held');
+                sendTouch(SAPP_EVENTTYPE_TOUCHES_BEGAN, b.id, b.x, b.y);
+            }
+            function release(b, phase) {
+                if (b.el) b.el.classList.remove('held');
+                sendTouch(phase, b.id, b.x, b.y);
+            }
+
+            // pointerId -> the rect button it's currently over, or null
+            // while down but between buttons. Separate from the joystick's
+            // own state below - a finger is doing one or the other, never
+            // both at once.
+            const activeRect = new Map();
+
+            // The joystick sends a CONTINUOUS jet vector (not a press/
+            // release pair like the rect buttons above), proportional to
+            // how far off-centre the finger sits inside the ring - dead
+            // centre neutral, the ring's own edge full speed that way. It
+            // only ever has one owner at a time (one boat to steer): the
+            // pointerId currently driving it, or null. JOY_CX/CY/RADIUS
+            // mirror src/game/input.rs's `geom` module - keep the two in
+            // step if either side's layout changes.
+            const joyEl = document.getElementById('joystick');
+            const joyThumb = document.getElementById('joystick-thumb');
+            const JOY_ID = 9000;
+            const JOY_CX = 96, JOY_CY = 624, JOY_RADIUS = 72;
+            let joyPointerId = null;
+
+            // The finger's offset from the ring's own on-screen centre,
+            // clamped to a unit circle across the ring's own on-screen
+            // radius (not the design-space one above) - past the visual
+            // edge simply clamps there instead of letting the thumb drift
+            // off the ring.
+            function joyFrac(clientX, clientY) {
+                const r = joyEl.getBoundingClientRect();
+                const cx = r.left + r.width / 2;
+                const cy = r.top + r.height / 2;
+                const radius = r.width / 2;
+                let fx = (clientX - cx) / radius;
+                let fy = (clientY - cy) / radius;
+                const len = Math.hypot(fx, fy);
+                if (len > 1) {
+                    fx /= len;
+                    fy /= len;
+                }
+                return { x: fx, y: fy };
+            }
+            function setThumb(fx, fy) {
+                const travel = (joyEl.clientWidth - joyThumb.offsetWidth) / 2;
+                joyThumb.style.left = (joyEl.clientWidth / 2 - joyThumb.offsetWidth / 2 + fx * travel) + 'px';
+                joyThumb.style.top = (joyEl.clientHeight / 2 - joyThumb.offsetHeight / 2 + fy * travel) + 'px';
+            }
+            setThumb(0, 0); // starts centred: neutral, no jets
+
+            document.addEventListener('pointerdown', function (e) {
+                const rb = rectAt(e.clientX, e.clientY);
+                if (rb) {
+                    e.preventDefault();
+                    activeRect.set(e.pointerId, rb);
+                    press(rb);
+                    return;
+                }
+                if (joyPointerId !== null) return; // joystick already owned
+                const r = joyEl.getBoundingClientRect();
+                if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+                e.preventDefault();
+                joyPointerId = e.pointerId;
+                joyThumb.classList.add('held');
+                const f = joyFrac(e.clientX, e.clientY);
+                setThumb(f.x, f.y);
+                sendTouch(SAPP_EVENTTYPE_TOUCHES_BEGAN, JOY_ID, JOY_CX + f.x * JOY_RADIUS, JOY_CY + f.y * JOY_RADIUS);
+            });
+            document.addEventListener('pointermove', function (e) {
+                if (activeRect.has(e.pointerId)) {
+                    e.preventDefault();
+                    const prev = activeRect.get(e.pointerId);
+                    const next = rectAt(e.clientX, e.clientY);
+                    if (next === prev) return;
+                    release(prev, SAPP_EVENTTYPE_TOUCHES_ENDED);
+                    activeRect.set(e.pointerId, next);
+                    if (next) press(next);
+                    return;
+                }
+                if (e.pointerId !== joyPointerId) return;
+                e.preventDefault();
+                const f = joyFrac(e.clientX, e.clientY);
+                setThumb(f.x, f.y);
+                sendTouch(SAPP_EVENTTYPE_TOUCHES_MOVED, JOY_ID, JOY_CX + f.x * JOY_RADIUS, JOY_CY + f.y * JOY_RADIUS);
+            });
+            function releaseJoy(phase) {
+                joyThumb.classList.remove('held');
+                setThumb(0, 0);
+                sendTouch(phase, JOY_ID, JOY_CX, JOY_CY);
+                joyPointerId = null;
+            }
+            document.addEventListener('pointerup', function (e) {
+                if (activeRect.has(e.pointerId)) {
+                    const b = activeRect.get(e.pointerId);
+                    activeRect.delete(e.pointerId);
+                    if (b) release(b, SAPP_EVENTTYPE_TOUCHES_ENDED);
+                    return;
+                }
+                if (e.pointerId !== joyPointerId) return;
+                releaseJoy(SAPP_EVENTTYPE_TOUCHES_ENDED);
+            });
+            document.addEventListener('pointercancel', function (e) {
+                if (activeRect.has(e.pointerId)) {
+                    const b = activeRect.get(e.pointerId);
+                    activeRect.delete(e.pointerId);
+                    if (b) release(b, SAPP_EVENTTYPE_TOUCHES_CANCELLED);
+                    return;
+                }
+                if (e.pointerId !== joyPointerId) return;
+                releaseJoy(SAPP_EVENTTYPE_TOUCHES_CANCELLED);
+            });
+            for (const b of RECT_BUTTONS) {
+                b.el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+            }
+            joyEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         })();
     </script>
 </body>

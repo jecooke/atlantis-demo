@@ -24,6 +24,10 @@ Click the page once so the canvas takes keyboard focus, then:
 | Switch cargo bay | `1`-`4`, or `Tab` |
 | Confirm a menu | `Enter` |
 
+On a touchscreen, a jet joystick and the arm/utility buttons (full ahead,
+grab, release, eject, stow, cycle bays, lamp, ping) appear on screen
+automatically — no keyboard or mouse needed.
+
 The game runs entirely in your browser. There is no backend, no account, and
 nothing you do is sent anywhere.
 
