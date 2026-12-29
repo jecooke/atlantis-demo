@@ -113,18 +113,16 @@
             background: rgba(111, 216, 232, 0.28);
             box-shadow: 0 0 0 2px rgba(111, 216, 232, 0.85);
         }
-        #btn-boost   { left: 184px; bottom: 64px;  color: #ffe08a; font-size: 9px; }
         #btn-release { right: 104px; bottom: 24px; font-size: 9px; }
         #btn-grab    { right: 24px;  bottom: 24px; }
-        #btn-eject   { right: 104px; bottom: 104px; }
-        #btn-stow    { right: 24px;  bottom: 104px; }
+        #btn-cycle   { right: 64px;  bottom: 104px; font-size: 9px; }
         #btn-lamp    { right: 104px; bottom: 184px; }
         #btn-ping    { right: 24px;  bottom: 184px; }
-        #btn-cycle   { right: 64px;  bottom: 264px; font-size: 9px; }
 
         /* The jet joystick: drag anywhere inside for a proportional jet
            vector, dead centre neutral, the ring's own edge full speed that
-           way. */
+           way - and a push out to the edge also engages FULL AHEAD, so
+           there is no separate button for it. */
         .joystick {
             position: fixed;
             left: 24px;
@@ -172,14 +170,11 @@
     <div class="joystick" id="joystick">
         <div class="joystick-thumb" id="joystick-thumb"></div>
     </div>
-    <button type="button" class="touch-btn" id="btn-boost" aria-label="Full ahead">FULL<br>AHEAD</button>
     <button type="button" class="touch-btn" id="btn-grab" aria-label="Grab">GRAB</button>
     <button type="button" class="touch-btn" id="btn-release" aria-label="Release">RELEASE</button>
-    <button type="button" class="touch-btn" id="btn-eject" aria-label="Eject">EJECT</button>
-    <button type="button" class="touch-btn" id="btn-stow" aria-label="Stow in bay">STOW</button>
+    <button type="button" class="touch-btn" id="btn-cycle" aria-label="Cycle cargo bays">CYCLE</button>
     <button type="button" class="touch-btn" id="btn-lamp" aria-label="Searchlight">LAMP</button>
     <button type="button" class="touch-btn" id="btn-ping" aria-label="Sonar ping">PING</button>
-    <button type="button" class="touch-btn" id="btn-cycle" aria-label="Cycle cargo bays">CYCLE</button>
 
     <!--
       Vendored from miniquad 0.3.16 (js/gl.js in the crate source) rather than
@@ -267,14 +262,11 @@
             const SAPP_EVENTTYPE_TOUCHES_CANCELLED = 13;
 
             const RECT_BUTTONS = [
-                { dom: 'btn-boost', id: 9001, x: 216, y: 624 },
                 { dom: 'btn-release', id: 9002, x: 1144, y: 664 },
                 { dom: 'btn-grab', id: 9003, x: 1224, y: 664 },
-                { dom: 'btn-eject', id: 9004, x: 1144, y: 584 },
-                { dom: 'btn-stow', id: 9005, x: 1224, y: 584 },
+                { dom: 'btn-cycle', id: 9008, x: 1184, y: 584 },
                 { dom: 'btn-lamp', id: 9006, x: 1144, y: 504 },
                 { dom: 'btn-ping', id: 9007, x: 1224, y: 504 },
-                { dom: 'btn-cycle', id: 9008, x: 1184, y: 424 },
             ].map(function (b) {
                 return Object.assign(b, { el: document.getElementById(b.dom) });
             }).filter(function (b) { return b.el; });
@@ -315,11 +307,13 @@
             // The joystick sends a CONTINUOUS jet vector (not a press/
             // release pair like the rect buttons above), proportional to
             // how far off-centre the finger sits inside the ring - dead
-            // centre neutral, the ring's own edge full speed that way. It
-            // only ever has one owner at a time (one boat to steer): the
-            // pointerId currently driving it, or null. JOY_CX/CY/RADIUS
-            // mirror src/game/input.rs's `geom` module - keep the two in
-            // step if either side's layout changes.
+            // centre neutral, the ring's own edge full speed that way (and
+            // engaging FULL AHEAD too, a decision `geom::joy_value` on the
+            // Rust side makes from this same point, not a separate button
+            // here). It only ever has one owner at a time (one boat to
+            // steer): the pointerId currently driving it, or null.
+            // JOY_CX/CY/RADIUS mirror src/game/input.rs's `geom` module -
+            // keep the two in step if either side's layout changes.
             const joyEl = document.getElementById('joystick');
             const joyThumb = document.getElementById('joystick-thumb');
             const JOY_ID = 9000;
