@@ -33,6 +33,10 @@ or tablet held in portrait gets a prompt to turn it sideways.
 
 A ⛶ button in the top-right corner (touchscreens only) toggles
 fullscreen, so the browser's own address and tab bar get out of the way.
+iPhone Safari has no Fullscreen API for an ordinary page at all (only
+iPad and desktop Safari do), so there the same button instead explains
+the one way around it: add the page to your Home Screen and open it
+from that icon, which runs with no browser chrome at all.
 
 The game runs entirely in your browser. There is no backend, no account, and
 nothing you do is sent anywhere.

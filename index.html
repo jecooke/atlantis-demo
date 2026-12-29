@@ -3,13 +3,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-    <!-- If the player adds this page to the Home Screen, these run it
-         without Safari's own address/tab bar at all - the one fully
-         reliable chromeless path on iPhone, where that chrome otherwise
-         always stays on screen (there is nothing on a fixed, non-scrolling
-         page for Safari's own hide-on-scroll behaviour to react to). The
-         in-page fullscreen button below covers the common case without
-         that extra step, on any browser that supports the Fullscreen API. -->
+    <!-- iPhone Safari has no Fullscreen API for an ordinary page at all
+         (only iPad and desktop Safari do; iPhone Safari's own `webkit`-
+         prefixed fullscreen exists only on a <video> element, a separate,
+         unrelated API) - so the one way to get its address/tab bar off
+         screen there is to add this page to the Home Screen and launch it
+         from that icon, which these run chromeless. The in-page fullscreen
+         button below covers every other case, where the real API exists;
+         on iPhone it instead explains this step. -->
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,12 +25,19 @@
         if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
             document.documentElement.classList.add('touch-device');
         }
-        // Safari (desktop and iPad) and older iPhone Safari expose this
-        // only under the `webkit` prefix; a plain feature check keeps the
-        // fullscreen button off browsers - old mobile Safari chief among
-        // them - where calling it would just silently do nothing.
+        // True once the Fullscreen API actually exists for an arbitrary
+        // element - iPad and desktop Safari, Android Chrome/Firefox - as
+        // opposed to iPhone Safari, which has none at all (see the comment
+        // above). Read by the fullscreen button's own script further down
+        // to choose what tapping it does.
         if (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) {
             document.documentElement.classList.add('fullscreen-capable');
+        }
+        // Already launched from a Home Screen icon (iOS's own flag for it) -
+        // there is no browser chrome left to hide, so the button has
+        // nothing to do and stays off entirely.
+        if (window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches) {
+            document.documentElement.classList.add('standalone');
         }
     </script>
     <style>
@@ -173,10 +181,12 @@
         #btn-ping    { right: 24px;  bottom: 184px; }
 
         /* Fullscreen toggle: top-right, out of the way of every arm
-           button, and away from the joystick's own corner. Hidden outright
-           (not just left unstyled) when the browser has no Fullscreen API
-           at all - mobile Safari before 16.4, mainly - since on those a
-           tap would do nothing. */
+           button, and away from the joystick's own corner. Shown on every
+           touch device - its own script decides whether a tap requests
+           real fullscreen or explains the Home Screen step instead (see
+           the head's `fullscreen-capable` comment) - except one already
+           launched standalone from a Home Screen icon, where there is no
+           browser chrome left for either to do anything about. */
         .fullscreen-btn {
             display: none;
             position: fixed;
@@ -199,7 +209,40 @@
             -webkit-touch-callout: none;
             padding: 0;
         }
-        html.touch-device.fullscreen-capable .fullscreen-btn { display: flex; }
+        html.touch-device:not(.standalone) .fullscreen-btn { display: flex; }
+
+        /* The Home Screen tip: plain-language instructions for the one
+           touch browser with no Fullscreen API at all (iPhone Safari),
+           shown when its button is tapped instead of requesting
+           fullscreen - dismissed by tapping anywhere, the same gesture the
+           rotate prompt's sibling screens already use for "continue". */
+        .home-screen-tip {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 210;
+            background: rgba(4, 8, 13, 0.92);
+            color: #bfe9f0;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+            padding: 0 32px;
+        }
+        .home-screen-tip.visible { display: flex; }
+        .home-screen-tip .title {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #6fd8e8;
+        }
+        .home-screen-tip .sub {
+            font-size: 12px;
+            color: #9fb3c2;
+            line-height: 1.6;
+            max-width: 420px;
+        }
 
         /* The jet joystick: drag anywhere inside for a proportional jet
            vector, dead centre neutral, the ring's own edge full speed that
@@ -259,6 +302,13 @@
     <button type="button" class="touch-btn" id="btn-ping" aria-label="Sonar ping">PING</button>
 
     <button type="button" class="fullscreen-btn" id="btn-fullscreen" aria-label="Toggle fullscreen">⛶</button>
+
+    <div class="home-screen-tip" id="home-screen-tip">
+        <div class="title">FOR FULLSCREEN</div>
+        <div class="sub">Your browser has no fullscreen button of its own to give this one.
+            Tap Share, then "Add to Home Screen", then open Atlantis from its icon there -
+            it opens with no address bar or tab bar at all.<br><br>Tap anywhere to close this.</div>
+    </div>
 
     <div class="rotate-prompt" id="rotate-prompt">
         <div class="title">ROTATE YOUR DEVICE</div>
@@ -508,13 +558,18 @@
         // auto-hides here the way it does on an ordinary scrolling page -
         // there is nothing on this fixed, non-scrolling layout for that
         // behaviour to react to - so on a phone or tablet it otherwise
-        // stays on screen for the whole game. The Fullscreen API must be
-        // called from directly inside a user gesture handler (a click, not
-        // a later promise callback), which is exactly what this button's
-        // own click does.
+        // stays on screen for the whole game. Where the Fullscreen API
+        // actually exists it is called from directly inside this button's
+        // own click handler, a real user gesture, as the API requires.
+        // Where it does not (iPhone Safari has none at all for an ordinary
+        // page - see the head's `fullscreen-capable` comment), the same tap
+        // instead explains the Home Screen step, so the button never just
+        // silently does nothing.
         (function () {
             const btn = document.getElementById('btn-fullscreen');
+            const tip = document.getElementById('home-screen-tip');
             if (!btn) return;
+            const capable = document.documentElement.classList.contains('fullscreen-capable');
 
             function request(el) {
                 const fn = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -532,16 +587,25 @@
                 btn.setAttribute('aria-label', isFullscreen() ? 'Exit fullscreen' : 'Enter fullscreen');
             }
 
-            btn.addEventListener('click', function () {
-                if (isFullscreen()) {
-                    exit();
-                } else {
-                    request(document.documentElement);
-                }
-            });
-            document.addEventListener('fullscreenchange', sync);
-            document.addEventListener('webkitfullscreenchange', sync);
-            sync();
+            if (capable) {
+                btn.addEventListener('click', function () {
+                    if (isFullscreen()) {
+                        exit();
+                    } else {
+                        request(document.documentElement);
+                    }
+                });
+                document.addEventListener('fullscreenchange', sync);
+                document.addEventListener('webkitfullscreenchange', sync);
+                sync();
+            } else if (tip) {
+                btn.addEventListener('click', function () {
+                    tip.classList.add('visible');
+                });
+                tip.addEventListener('click', function () {
+                    tip.classList.remove('visible');
+                });
+            }
         })();
     </script>
 </body>
