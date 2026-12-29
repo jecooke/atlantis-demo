@@ -31,6 +31,9 @@ pushed sets both direction and speed, and pushing it to the ring's own
 edge also engages full ahead. Atlantis plays in landscape only: a phone
 or tablet held in portrait gets a prompt to turn it sideways.
 
+A ⛶ button in the top-right corner (touchscreens only) toggles
+fullscreen, so the browser's own address and tab bar get out of the way.
+
 The game runs entirely in your browser. There is no backend, no account, and
 nothing you do is sent anywhere.
 

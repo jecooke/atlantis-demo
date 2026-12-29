@@ -2,7 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+    <!-- If the player adds this page to the Home Screen, these run it
+         without Safari's own address/tab bar at all - the one fully
+         reliable chromeless path on iPhone, where that chrome otherwise
+         always stays on screen (there is nothing on a fixed, non-scrolling
+         page for Safari's own hide-on-scroll behaviour to react to). The
+         in-page fullscreen button below covers the common case without
+         that extra step, on any browser that supports the Fullscreen API. -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Atlantis</title>
     <script>
         // Run before the stylesheet below paints anything: a touch-capable
@@ -13,6 +23,13 @@
         // `maxTouchPoints` catches that, so either is enough.
         if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
             document.documentElement.classList.add('touch-device');
+        }
+        // Safari (desktop and iPad) and older iPhone Safari expose this
+        // only under the `webkit` prefix; a plain feature check keeps the
+        // fullscreen button off browsers - old mobile Safari chief among
+        // them - where calling it would just silently do nothing.
+        if (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) {
+            document.documentElement.classList.add('fullscreen-capable');
         }
     </script>
     <style>
@@ -155,6 +172,35 @@
         #btn-lamp    { right: 104px; bottom: 184px; }
         #btn-ping    { right: 24px;  bottom: 184px; }
 
+        /* Fullscreen toggle: top-right, out of the way of every arm
+           button, and away from the joystick's own corner. Hidden outright
+           (not just left unstyled) when the browser has no Fullscreen API
+           at all - mobile Safari before 16.4, mainly - since on those a
+           tap would do nothing. */
+        .fullscreen-btn {
+            display: none;
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            border: none;
+            background: rgba(4, 8, 13, 0.4);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+            color: #bfe9f0;
+            font-size: 20px;
+            align-items: center;
+            justify-content: center;
+            z-index: 120;
+            touch-action: manipulation;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            padding: 0;
+        }
+        html.touch-device.fullscreen-capable .fullscreen-btn { display: flex; }
+
         /* The jet joystick: drag anywhere inside for a proportional jet
            vector, dead centre neutral, the ring's own edge full speed that
            way - and a push out to the edge also engages FULL AHEAD, so
@@ -211,6 +257,8 @@
     <button type="button" class="touch-btn" id="btn-cycle" aria-label="Cycle cargo bays">CYCLE</button>
     <button type="button" class="touch-btn" id="btn-lamp" aria-label="Searchlight">LAMP</button>
     <button type="button" class="touch-btn" id="btn-ping" aria-label="Sonar ping">PING</button>
+
+    <button type="button" class="fullscreen-btn" id="btn-fullscreen" aria-label="Toggle fullscreen">⛶</button>
 
     <div class="rotate-prompt" id="rotate-prompt">
         <div class="title">ROTATE YOUR DEVICE</div>
@@ -452,6 +500,48 @@
                 b.el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
             }
             joyEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        })();
+    </script>
+
+    <script>
+        // The fullscreen toggle. Mobile Safari's own address/tab bar never
+        // auto-hides here the way it does on an ordinary scrolling page -
+        // there is nothing on this fixed, non-scrolling layout for that
+        // behaviour to react to - so on a phone or tablet it otherwise
+        // stays on screen for the whole game. The Fullscreen API must be
+        // called from directly inside a user gesture handler (a click, not
+        // a later promise callback), which is exactly what this button's
+        // own click does.
+        (function () {
+            const btn = document.getElementById('btn-fullscreen');
+            if (!btn) return;
+
+            function request(el) {
+                const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+                if (fn) fn.call(el);
+            }
+            function exit() {
+                const fn = document.exitFullscreen || document.webkitExitFullscreen;
+                if (fn) fn.call(document);
+            }
+            function isFullscreen() {
+                return !!(document.fullscreenElement || document.webkitFullscreenElement);
+            }
+            function sync() {
+                btn.textContent = isFullscreen() ? '✕' : '⛶';
+                btn.setAttribute('aria-label', isFullscreen() ? 'Exit fullscreen' : 'Enter fullscreen');
+            }
+
+            btn.addEventListener('click', function () {
+                if (isFullscreen()) {
+                    exit();
+                } else {
+                    request(document.documentElement);
+                }
+            });
+            document.addEventListener('fullscreenchange', sync);
+            document.addEventListener('webkitfullscreenchange', sync);
+            sync();
         })();
     </script>
 </body>
