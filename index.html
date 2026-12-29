@@ -73,6 +73,42 @@
             text-align: center;
             z-index: 100;
         }
+        /* The keyboard/pad legend means nothing once the touch overlay has
+           taken over - drop it rather than leave stale key names sitting
+           over a touchscreen game. */
+        html.touch-device .controls { display: none; }
+
+        .rotate-prompt {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: #04080d;
+            color: #bfe9f0;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+            padding: 0 32px;
+        }
+        .rotate-prompt .title {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #6fd8e8;
+        }
+        .rotate-prompt .sub {
+            font-size: 11px;
+            color: #6e8494;
+            line-height: 1.5;
+        }
+        /* Atlantis is landscape-only: a portrait phone/tablet gets this
+           instead of the fixed 1280x720 design squeezed into a narrow
+           strip. */
+        @media (orientation: portrait) {
+            .rotate-prompt { display: flex; }
+        }
 
         /* Touch overlay: real DOM controls, not drawn by the game, so they
            stay a fixed size regardless of how much fitCanvas() above scales
@@ -175,6 +211,11 @@
     <button type="button" class="touch-btn" id="btn-cycle" aria-label="Cycle cargo bays">CYCLE</button>
     <button type="button" class="touch-btn" id="btn-lamp" aria-label="Searchlight">LAMP</button>
     <button type="button" class="touch-btn" id="btn-ping" aria-label="Sonar ping">PING</button>
+
+    <div class="rotate-prompt" id="rotate-prompt">
+        <div class="title">ROTATE YOUR DEVICE</div>
+        <div class="sub">Atlantis plays in landscape only.<br>Turn your phone or tablet sideways to continue.</div>
+    </div>
 
     <!--
       Vendored from miniquad 0.3.16 (js/gl.js in the crate source) rather than

@@ -26,8 +26,10 @@ Click the page once so the canvas takes keyboard focus, then:
 
 On a touchscreen, a jet joystick and five buttons (grab, release, cycle
 bays, lamp, ping) appear on screen automatically — no keyboard or mouse
-needed. How far the stick is pushed sets both direction and speed, and
-pushing it to the ring's own edge also engages full ahead.
+needed, and the keyboard legend above disappears. How far the stick is
+pushed sets both direction and speed, and pushing it to the ring's own
+edge also engages full ahead. Atlantis plays in landscape only: a phone
+or tablet held in portrait gets a prompt to turn it sideways.
 
 The game runs entirely in your browser. There is no backend, no account, and
 nothing you do is sent anywhere.
